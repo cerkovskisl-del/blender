@@ -1,0 +1,1541 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WebBlend — 3D Web Editor</title>
+
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            blender: {
+              bg: '#141417',
+              panel: '#1d1d22',
+              border: '#2e2e36',
+              hover: '#2a2a32',
+              text: '#e4e4e7',
+              muted: '#9ca3af',
+              accent: '#ea580c',
+              accentHover: '#f97316',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Custom Studio Styles -->
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #141417;
+      color: #e4e4e7;
+      font-family: 'Inter', system-ui, sans-serif;
+      user-select: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+    /* Custom thin scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #52525b; }
+    /* Styled range sliders */
+    .blender-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 5px;
+      border-radius: 9999px;
+      background: #2e2e36;
+      outline: none;
+      cursor: pointer;
+    }
+    .blender-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 9999px;
+      background: #ea580c;
+      border: 2px solid #fff;
+      cursor: pointer;
+    }
+    .blender-slider::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 9999px;
+      background: #ea580c;
+      border: 2px solid #fff;
+      cursor: pointer;
+    }
+  </style>
+
+  <!-- Three.js r170 Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body class="flex flex-col h-screen w-screen overflow-hidden bg-blender-bg text-blender-text">
+
+  <!-- =========================================================
+       TOP HEADER BAR
+       ========================================================= -->
+  <header class="h-12 shrink-0 bg-blender-panel border-b border-blender-border flex items-center justify-between px-3 gap-2 z-30">
+    <!-- Brand -->
+    <div class="flex items-center gap-2 shrink-0">
+      <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center shadow">
+        <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+          <path d="M2 17l10 5 10-5"/>
+          <path d="M2 12l10 5 10-5"/>
+        </svg>
+      </div>
+      <span class="font-semibold text-sm tracking-tight text-white hidden sm:inline">WebBlend</span>
+    </div>
+
+    <!-- Center Quick Actions: Add Menu, Undo/Redo, Duplicate, Delete -->
+    <div class="flex items-center gap-1.5">
+      <div class="relative z-40">
+        <button
+          id="btn-add-menu"
+          type="button"
+          class="px-2.5 py-1.5 rounded-lg bg-blender-accent hover:bg-blender-accentHover text-white text-xs font-medium flex items-center gap-1 transition cursor-pointer"
+        >
+          <span>+ Add Mesh</span>
+          <svg class="w-3 h-3" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
+        </button>
+        <div
+          id="add-menu-dropdown"
+          class="hidden absolute left-0 mt-1.5 w-44 max-h-80 overflow-y-auto bg-blender-panel border border-blender-border rounded-xl shadow-2xl p-1.5 z-50"
+        >
+          <button type="button" data-add="cube" class="add-prim-btn w-full text-left px-2.5 py-1.5 rounded-lg text-xs hover:bg-blender-hover transition cursor-pointer">Cube</button>
+          <button data-add="sphere" class="add-prim-btn w-full text-left px-2.5 py-1.5 rounded-lg text-xs hover:bg-blender-hover transition cursor-pointer">UV Sphere</button>
+          <button data-add="cylinder" class="add-prim-btn w-full text-left px-2.5 py-1.5 rounded-lg text-xs hover:bg-blender-hover transition cursor-pointer">Cylinder</button>
+          <button data-add="cone" class="add-prim-btn w-full text-left px-2.5 py-1.5 rounded-lg text-xs hover:bg-blender-hover transition cursor-pointer">Cone</button>
+          <button data-add="torus" class="add-prim-btn w-full text-left px-2.5 py-1.5 rounded-lg text-xs hover:bg-blender-hover transition cursor-pointer">Torus</button>
+          <button data-add="plane" class="add-prim-btn w-full text-left px-2.5 py-1.5 rounded-lg text-xs hover:bg-blender-hover transition cursor-pointer">Plane</button>
+          <div class="my-1 border-t border-blender-border"></div>
+          <button data-add="icosahedron" class="add-prim-btn w-full text-left px-2.5 py-1.5 rounded-lg text-xs hover:bg-blender-hover transition cursor-pointer">Icosahedron</button>
+          <button data-add="torusknot" class="add-prim-btn w-full text-left px-2.5 py-1.5 rounded-lg text-xs hover:bg-blender-hover transition cursor-pointer">Torus Knot</button>
+          <button data-add="capsule" class="add-prim-btn w-full text-left px-2.5 py-1.5 rounded-lg text-xs hover:bg-blender-hover transition cursor-pointer">Capsule</button>
+          <button type="button" data-add="ring" class="add-prim-btn w-full text-left px-2.5 py-1.5 rounded-lg text-xs hover:bg-blender-hover transition cursor-pointer">Ring</button>
+        </div>
+      </div>
+
+      <button id="btn-undo" type="button" title="Undo (Ctrl+Z)" class="px-2 py-1.5 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-xs transition cursor-pointer">Undo</button>
+      <button id="btn-redo" type="button" title="Redo (Ctrl+Shift+Z)" class="px-2 py-1.5 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-xs transition cursor-pointer">Redo</button>
+      <button id="btn-duplicate-selected" type="button" title="Duplicate (Shift+D)" class="px-2 py-1.5 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-xs transition cursor-pointer hidden md:inline-flex">Duplicate</button>
+      <button id="btn-delete-selected" type="button" title="Delete Selected (Del)" class="px-2 py-1.5 rounded-lg bg-[#16161a] hover:bg-red-900/50 border border-blender-border text-red-300 text-xs transition cursor-pointer">Delete</button>
+      <button id="btn-focus-selected" type="button" title="Focus Camera (F)" class="px-2 py-1.5 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-xs transition cursor-pointer hidden lg:inline-flex">Focus</button>
+    </div>
+
+    <!-- Right Actions: Save/Load, Export GLB, Render PNG, Toggle Inspector -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="btn-save-scene" type="button" title="Save Scene to LocalStorage" class="px-2 py-1.5 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-xs transition cursor-pointer hidden lg:inline-flex">Save</button>
+      <button id="btn-load-scene" type="button" title="Load Saved Scene" class="px-2 py-1.5 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-xs transition cursor-pointer hidden lg:inline-flex">Load</button>
+      <button id="btn-starter-scene" type="button" title="Reset to Starter Scene" class="px-2 py-1.5 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-xs transition cursor-pointer hidden xl:inline-flex">Reset</button>
+      <button id="btn-export-glb" type="button" title="Export Scene as .glb" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium transition cursor-pointer">Export .glb</button>
+      <button id="btn-render-png" type="button" title="Save Viewport Screenshot (.png)" class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium transition cursor-pointer hidden sm:inline-flex">Render PNG</button>
+      <button id="btn-toggle-inspector" type="button" title="Toggle Inspector Panel" class="px-2 py-1.5 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-xs transition cursor-pointer lg:hidden">Panel</button>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       MAIN WORKSPACE
+       ========================================================= -->
+  <div class="flex flex-1 min-h-0 relative overflow-hidden">
+
+    <!-- LEFT VERTICAL TOOLBAR -->
+    <aside class="w-12 shrink-0 bg-blender-panel border-r border-blender-border flex flex-col items-center py-2 gap-1.5 z-20 overflow-y-auto">
+      <button data-tool="select" title="Select (Q)" class="tool-btn w-9 h-9 rounded-lg flex items-center justify-center text-[10px] font-bold border border-transparent hover:bg-blender-hover text-blender-muted hover:text-white transition cursor-pointer">SEL</button>
+      <button data-tool="translate" title="Move / Grab (W)" class="tool-btn w-9 h-9 rounded-lg flex items-center justify-center text-[10px] font-bold bg-blender-accent text-white shadow transition cursor-pointer">MOV</button>
+      <button data-tool="rotate" title="Rotate (E)" class="tool-btn w-9 h-9 rounded-lg flex items-center justify-center text-[10px] font-bold border border-transparent hover:bg-blender-hover text-blender-muted hover:text-white transition cursor-pointer">ROT</button>
+      <button data-tool="scale" title="Scale (R)" class="tool-btn w-9 h-9 rounded-lg flex items-center justify-center text-[10px] font-bold border border-transparent hover:bg-blender-hover text-blender-muted hover:text-white transition cursor-pointer">SCL</button>
+
+      <div class="w-6 border-t border-blender-border my-0.5"></div>
+
+      <button id="btn-space-toggle" title="Toggle World / Local Space" class="w-9 h-9 rounded-lg flex items-center justify-center text-[9px] font-bold bg-[#16161a] border border-blender-border hover:bg-blender-hover text-blender-muted hover:text-white transition cursor-pointer">WRLD</button>
+      <button id="btn-snap-toggle" title="Toggle Transform Snap" class="w-9 h-9 rounded-lg flex items-center justify-center text-[9px] font-bold bg-[#16161a] border border-blender-border hover:bg-blender-hover text-blender-muted hover:text-white transition cursor-pointer">SNAP</button>
+      <button id="btn-grid-toggle" title="Toggle Grid Visibility" class="w-9 h-9 rounded-lg flex items-center justify-center text-[9px] font-bold bg-blender-accent/20 border border-blender-accent/60 text-orange-300 transition cursor-pointer">GRID</button>
+      <button id="btn-spin-toggle" title="Auto-Rotate Turntable" class="w-9 h-9 rounded-lg flex items-center justify-center text-[9px] font-bold bg-[#16161a] border border-blender-border hover:bg-blender-hover text-blender-muted hover:text-white transition cursor-pointer">SPIN</button>
+
+      <div class="w-6 border-t border-blender-border my-0.5"></div>
+
+      <button data-quick-add="cube" title="Quick Add Cube" class="quick-add-btn w-9 h-8 rounded-lg flex items-center justify-center text-[9px] font-semibold bg-[#16161a] border border-blender-border hover:border-orange-500/60 hover:text-orange-300 text-blender-muted transition cursor-pointer">+BOX</button>
+      <button data-quick-add="sphere" title="Quick Add Sphere" class="quick-add-btn w-9 h-8 rounded-lg flex items-center justify-center text-[9px] font-semibold bg-[#16161a] border border-blender-border hover:border-orange-500/60 hover:text-orange-300 text-blender-muted transition cursor-pointer">+SPH</button>
+      <button data-quick-add="torusknot" title="Quick Add Torus Knot" class="quick-add-btn w-9 h-8 rounded-lg flex items-center justify-center text-[9px] font-semibold bg-[#16161a] border border-blender-border hover:border-orange-500/60 hover:text-orange-300 text-blender-muted transition cursor-pointer">+KNT</button>
+    </aside>
+
+    <!-- CENTER 3D VIEWPORT -->
+    <main class="flex-1 min-w-0 relative bg-[#18181b] overflow-hidden">
+      <div id="viewport" class="w-full h-full"></div>
+
+      <!-- Top-Left Viewport Shading Switcher -->
+      <div class="absolute top-3 left-3 flex items-center gap-1 bg-blender-panel/85 backdrop-blur-sm border border-blender-border rounded-xl p-1 shadow-lg z-10">
+        <button data-shading="solid" class="shading-btn px-2 py-1 rounded-lg text-[11px] font-medium bg-blender-accent text-white transition cursor-pointer" title="Solid PBR Shading">Solid</button>
+        <button data-shading="wireframe" class="shading-btn px-2 py-1 rounded-lg text-[11px] font-medium text-blender-muted hover:text-white transition cursor-pointer" title="Global Wireframe Mode">Wire</button>
+        <button data-shading="normals" class="shading-btn px-2 py-1 rounded-lg text-[11px] font-medium text-blender-muted hover:text-white transition cursor-pointer" title="Surface Normals Debug Mode">Normals</button>
+      </div>
+
+      <!-- Top-Right Camera View Presets -->
+      <div class="absolute top-3 right-3 hidden sm:flex items-center gap-1 bg-blender-panel/85 backdrop-blur-sm border border-blender-border rounded-xl p-1 shadow-lg z-10">
+        <button data-view="front" class="view-btn px-2 py-1 rounded-lg text-[11px] font-medium text-blender-muted hover:text-white hover:bg-blender-hover transition cursor-pointer" title="Front View">Front</button>
+        <button data-view="right" class="view-btn px-2 py-1 rounded-lg text-[11px] font-medium text-blender-muted hover:text-white hover:bg-blender-hover transition cursor-pointer" title="Right View">Right</button>
+        <button data-view="top" class="view-btn px-2 py-1 rounded-lg text-[11px] font-medium text-blender-muted hover:text-white hover:bg-blender-hover transition cursor-pointer" title="Top View">Top</button>
+        <button data-view="iso" class="view-btn px-2 py-1 rounded-lg text-[11px] font-medium text-blender-muted hover:text-white hover:bg-blender-hover transition cursor-pointer" title="Isometric Perspective">Iso</button>
+      </div>
+
+      <!-- Floating Toast Notification -->
+      <div id="toast" class="pointer-events-none opacity-0 transition-opacity duration-200 absolute bottom-9 left-1/2 -translate-x-1/2 bg-blender-panel/95 border border-blender-border text-white text-xs px-3.5 py-1.5 rounded-full shadow-xl z-20">
+        Ready
+      </div>
+
+      <!-- Bottom Status Bar -->
+      <div class="h-6 bg-blender-panel/90 border-t border-blender-border px-3 flex items-center justify-between text-[11px] font-mono text-blender-muted absolute bottom-0 left-0 right-0 z-10">
+        <span id="status-stats">Verts: 0 | Tris: 0 | Objects: 0</span>
+        <span id="status-fps">60 FPS</span>
+      </div>
+    </main>
+
+    <!-- RIGHT INSPECTOR PANEL -->
+    <aside id="inspector-panel" class="w-72 shrink-0 bg-blender-panel border-l border-blender-border flex flex-col overflow-y-auto z-20 absolute lg:static top-0 bottom-0 right-0 transition-transform duration-200 translate-x-full lg:translate-x-0">
+
+      <!-- Scene Outliner -->
+      <section class="p-3 border-b border-blender-border">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-blender-muted">Scene Outliner</h2>
+        </div>
+        <input
+          id="outliner-search"
+          type="text"
+          placeholder="Search objects..."
+          class="w-full px-2.5 py-1 mb-2 rounded-lg bg-[#16161a] border border-blender-border text-xs text-white placeholder:text-blender-muted focus:outline-none focus:border-blender-accent"
+        />
+        <div id="outliner-list" class="space-y-1 max-h-40 overflow-y-auto pr-1"></div>
+      </section>
+
+      <!-- Selected Object Inspector -->
+      <div id="inspector-body" class="flex-1 flex flex-col">
+
+        <!-- Transform Properties -->
+        <section class="p-3 border-b border-blender-border space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-blender-muted">Transform</h3>
+            <span id="selected-name" class="text-[11px] font-medium text-orange-400 truncate max-w-[130px]">None</span>
+          </div>
+
+          <!-- Position -->
+          <div>
+            <div class="text-[10px] text-blender-muted uppercase mb-1">Location</div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <label class="flex items-center bg-[#16161a] border border-blender-border rounded-lg px-1.5 py-1 gap-1">
+                <span class="text-[10px] text-red-400 font-bold">X</span>
+                <input id="pos-x" type="number" step="0.1" class="w-full bg-transparent text-xs text-white focus:outline-none" />
+              </label>
+              <label class="flex items-center bg-[#16161a] border border-blender-border rounded-lg px-1.5 py-1 gap-1">
+                <span class="text-[10px] text-green-400 font-bold">Y</span>
+                <input id="pos-y" type="number" step="0.1" class="w-full bg-transparent text-xs text-white focus:outline-none" />
+              </label>
+              <label class="flex items-center bg-[#16161a] border border-blender-border rounded-lg px-1.5 py-1 gap-1">
+                <span class="text-[10px] text-blue-400 font-bold">Z</span>
+                <input id="pos-z" type="number" step="0.1" class="w-full bg-transparent text-xs text-white focus:outline-none" />
+              </label>
+            </div>
+          </div>
+
+          <!-- Rotation -->
+          <div>
+            <div class="text-[10px] text-blender-muted uppercase mb-1">Rotation (°)</div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <label class="flex items-center bg-[#16161a] border border-blender-border rounded-lg px-1.5 py-1 gap-1">
+                <span class="text-[10px] text-red-400 font-bold">X</span>
+                <input id="rot-x" type="number" step="1" class="w-full bg-transparent text-xs text-white focus:outline-none" />
+              </label>
+              <label class="flex items-center bg-[#16161a] border border-blender-border rounded-lg px-1.5 py-1 gap-1">
+                <span class="text-[10px] text-green-400 font-bold">Y</span>
+                <input id="rot-y" type="number" step="1" class="w-full bg-transparent text-xs text-white focus:outline-none" />
+              </label>
+              <label class="flex items-center bg-[#16161a] border border-blender-border rounded-lg px-1.5 py-1 gap-1">
+                <span class="text-[10px] text-blue-400 font-bold">Z</span>
+                <input id="rot-z" type="number" step="1" class="w-full bg-transparent text-xs text-white focus:outline-none" />
+              </label>
+            </div>
+          </div>
+
+          <!-- Scale -->
+          <div>
+            <div class="text-[10px] text-blender-muted uppercase mb-1">Scale</div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <label class="flex items-center bg-[#16161a] border border-blender-border rounded-lg px-1.5 py-1 gap-1">
+                <span class="text-[10px] text-red-400 font-bold">X</span>
+                <input id="scl-x" type="number" step="0.1" min="0.05" class="w-full bg-transparent text-xs text-white focus:outline-none" />
+              </label>
+              <label class="flex items-center bg-[#16161a] border border-blender-border rounded-lg px-1.5 py-1 gap-1">
+                <span class="text-[10px] text-green-400 font-bold">Y</span>
+                <input id="scl-y" type="number" step="0.1" min="0.05" class="w-full bg-transparent text-xs text-white focus:outline-none" />
+              </label>
+              <label class="flex items-center bg-[#16161a] border border-blender-border rounded-lg px-1.5 py-1 gap-1">
+                <span class="text-[10px] text-blue-400 font-bold">Z</span>
+                <input id="scl-z" type="number" step="0.1" min="0.05" class="w-full bg-transparent text-xs text-white focus:outline-none" />
+              </label>
+            </div>
+          </div>
+
+          <!-- Quick Transform Actions -->
+          <div class="grid grid-cols-2 gap-1.5 pt-1">
+            <button id="btn-drop-floor" type="button" title="Place object bottom precisely on Y = 0" class="px-2 py-1.5 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-[11px] text-blender-text transition cursor-pointer">Drop to Floor</button>
+            <button id="btn-reset-transform" type="button" title="Reset Position, Rotation & Scale" class="px-2 py-1.5 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-[11px] text-blender-text transition cursor-pointer">Reset Xform</button>
+            <button id="btn-mirror-x" type="button" title="Mirror object across X axis" class="px-2 py-1.5 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-[11px] text-red-300 transition cursor-pointer">Mirror X</button>
+            <button id="btn-center-xz" type="button" title="Center object at X=0, Z=0" class="px-2 py-1.5 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-[11px] text-sky-300 transition cursor-pointer">Center XZ</button>
+          </div>
+        </section>
+
+        <!-- Blender-Style Modifiers -->
+        <section class="p-3 border-b border-blender-border space-y-2">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-blender-muted">Modifiers</h3>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="btn-mod-array" type="button" title="Create 3 copies in a row (Array Modifier)" class="px-2 py-1.5 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-[11px] text-amber-300 transition cursor-pointer">Array x3</button>
+            <button id="btn-mod-circle" type="button" title="Arrange 6 copies in a circle" class="px-2 py-1.5 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-[11px] text-emerald-300 transition cursor-pointer">Circle x6</button>
+            <button id="btn-mod-subdivide" type="button" title="Increase mesh detail / resolution" class="px-2 py-1.5 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-[11px] text-purple-300 transition cursor-pointer">Subdivide</button>
+            <button id="btn-mod-halo" type="button" title="Add a Torus ring around object" class="px-2 py-1.5 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-[11px] text-cyan-300 transition cursor-pointer">Add Ring</button>
+          </div>
+        </section>
+
+        <!-- Material Properties -->
+        <section class="p-3 border-b border-blender-border space-y-2.5">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-blender-muted">Material</h3>
+
+          <div class="flex items-center justify-between">
+            <label for="mat-color-input" class="text-xs text-blender-muted">Base Color</label>
+            <div class="flex items-center gap-2">
+              <span id="mat-color-hex" class="text-[11px] font-mono text-white">#EA580C</span>
+              <input id="mat-color-input" type="color" value="#ea580c" class="w-8 h-6 rounded-lg cursor-pointer bg-transparent border border-blender-border p-0.5" />
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1">
+              <label for="mat-roughness-input" class="text-blender-muted">Roughness</label>
+              <span id="mat-roughness-val" class="text-[11px] font-mono text-white">0.40</span>
+            </div>
+            <input id="mat-roughness-input" type="range" min="0" max="1" step="0.01" value="0.4" class="w-full blender-slider" />
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1">
+              <label for="mat-metalness-input" class="text-blender-muted">Metalness</label>
+              <span id="mat-metalness-val" class="text-[11px] font-mono text-white">0.10</span>
+            </div>
+            <input id="mat-metalness-input" type="range" min="0" max="1" step="0.01" value="0.1" class="w-full blender-slider" />
+          </div>
+
+          <div class="flex items-center justify-between">
+            <label for="mat-wireframe-input" class="text-xs text-blender-muted cursor-pointer">Wireframe Overlay</label>
+            <input id="mat-wireframe-input" type="checkbox" class="w-4 h-4 accent-orange-600 rounded cursor-pointer" />
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1">
+              <label for="mat-opacity-input" class="text-blender-muted">Opacity</label>
+              <span id="mat-opacity-val" class="text-[11px] font-mono text-white">1.00</span>
+            </div>
+            <input id="mat-opacity-input" type="range" min="0.05" max="1" step="0.01" value="1" class="w-full blender-slider" />
+          </div>
+
+          <div class="flex items-center justify-between">
+            <label for="mat-emissive-input" class="text-xs text-blender-muted">Emission</label>
+            <input id="mat-emissive-input" type="color" value="#000000" class="w-8 h-6 rounded-lg cursor-pointer bg-transparent border border-blender-border p-0.5" />
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1">
+              <label for="mat-emissive-intensity" class="text-blender-muted">Glow Strength</label>
+              <span id="mat-emissive-val" class="text-[11px] font-mono text-white">0.00</span>
+            </div>
+            <input id="mat-emissive-intensity" type="range" min="0" max="3" step="0.05" value="0" class="w-full blender-slider" />
+          </div>
+
+          <!-- Quick Material Presets -->
+          <div class="pt-1 border-t border-blender-border/60">
+            <div class="text-[10px] text-blender-muted uppercase mb-1.5">Quick Presets</div>
+            <div class="grid grid-cols-3 gap-1">
+              <button data-preset="plastic" class="preset-btn px-1.5 py-1 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-[10px] transition cursor-pointer">Plastic</button>
+              <button data-preset="chrome" class="preset-btn px-1.5 py-1 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-[10px] transition cursor-pointer">Chrome</button>
+              <button data-preset="gold" class="preset-btn px-1.5 py-1 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-[10px] transition cursor-pointer">Gold</button>
+              <button data-preset="glass" class="preset-btn px-1.5 py-1 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-[10px] transition cursor-pointer">Glass</button>
+              <button data-preset="matte" class="preset-btn px-1.5 py-1 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-[10px] transition cursor-pointer">Matte</button>
+              <button data-preset="neon" class="preset-btn px-1.5 py-1 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-[10px] transition cursor-pointer">Neon</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- World & Lighting -->
+        <section class="p-3 space-y-2.5">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-blender-muted">World & Lighting</h3>
+
+          <div class="flex items-center justify-between">
+            <label for="env-bg-input" class="text-xs text-blender-muted">Background</label>
+            <input id="env-bg-input" type="color" value="#18181b" class="w-8 h-6 rounded-lg cursor-pointer bg-transparent border border-blender-border p-0.5" />
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1">
+              <label for="env-light-input" class="text-blender-muted">Key Light</label>
+              <span id="env-light-val" class="text-[11px] font-mono text-white">1.60</span>
+            </div>
+            <input id="env-light-input" type="range" min="0" max="4" step="0.05" value="1.6" class="w-full blender-slider" />
+          </div>
+
+          <div class="flex items-center justify-between">
+            <label for="env-fog-input" class="text-xs text-blender-muted cursor-pointer">Atmospheric Fog</label>
+            <input id="env-fog-input" type="checkbox" class="w-4 h-4 accent-orange-600 rounded cursor-pointer" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-1 pt-1">
+            <button data-env="dark" class="env-btn px-2 py-1 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-[10px] transition cursor-pointer">Studio Dark</button>
+            <button data-env="day" class="env-btn px-2 py-1 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-[10px] transition cursor-pointer">Daylight</button>
+            <button data-env="cyber" class="env-btn px-2 py-1 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-[10px] transition cursor-pointer">Cyber</button>
+            <button data-env="white" class="env-btn px-2 py-1 rounded-lg bg-[#16161a] hover:bg-blender-hover border border-blender-border text-[10px] transition cursor-pointer">Clean White</button>
+          </div>
+        </section>
+
+      </div>
+    </aside>
+  </div>
+
+  <!-- =========================================================
+       THREE.JS EDITOR APPLICATION
+       ========================================================= -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { TransformControls } from 'three/addons/controls/TransformControls.js';
+    import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+    // Global Editor State
+    const state = {
+      scene: null,
+      camera: null,
+      renderer: null,
+      orbitControls: null,
+      transformControls: null,
+      gridHelper: null,
+      dirLight: null,
+      hemiLight: null,
+      selectionBox: null,
+      selectableObjects: [],
+      selectedObject: null,
+      activeTool: 'translate',
+      snapEnabled: false,
+      gridVisible: true,
+      autoSpin: false,
+      shadingMode: 'solid',
+      normalMaterial: new THREE.MeshNormalMaterial({ side: THREE.DoubleSide }),
+      undoStack: [],
+      redoStack: [],
+      maxHistory: 35,
+      typeCounts: {},
+      pointerDownPos: new THREE.Vector2(),
+      fpsFrames: 0,
+      fpsLastTime: performance.now(),
+    };
+
+    // DOM References
+    const dom = {
+      viewport: document.getElementById('viewport'),
+      toast: document.getElementById('toast'),
+      statusStats: document.getElementById('status-stats'),
+      statusFps: document.getElementById('status-fps'),
+      btnAddMenu: document.getElementById('btn-add-menu'),
+      addMenuDropdown: document.getElementById('add-menu-dropdown'),
+      addPrimBtns: document.querySelectorAll('.add-prim-btn'),
+      btnUndo: document.getElementById('btn-undo'),
+      btnRedo: document.getElementById('btn-redo'),
+      btnDuplicate: document.getElementById('btn-duplicate-selected'),
+      btnDelete: document.getElementById('btn-delete-selected'),
+      btnFocus: document.getElementById('btn-focus-selected'),
+      btnSave: document.getElementById('btn-save-scene'),
+      btnLoad: document.getElementById('btn-load-scene'),
+      btnStarter: document.getElementById('btn-starter-scene'),
+      btnExportGlb: document.getElementById('btn-export-glb'),
+      btnRenderPng: document.getElementById('btn-render-png'),
+      btnToggleInspector: document.getElementById('btn-toggle-inspector'),
+      inspectorPanel: document.getElementById('inspector-panel'),
+      toolBtns: document.querySelectorAll('.tool-btn'),
+      shadingBtns: document.querySelectorAll('.shading-btn'),
+      viewBtns: document.querySelectorAll('.view-btn'),
+      presetBtns: document.querySelectorAll('.preset-btn'),
+      envBtns: document.querySelectorAll('.env-btn'),
+      btnSpace: document.getElementById('btn-space-toggle'),
+      btnSnap: document.getElementById('btn-snap-toggle'),
+      btnGrid: document.getElementById('btn-grid-toggle'),
+      btnSpin: document.getElementById('btn-spin-toggle'),
+      quickAddBtns: document.querySelectorAll('.quick-add-btn'),
+      btnModArray: document.getElementById('btn-mod-array'),
+      btnModCircle: document.getElementById('btn-mod-circle'),
+      btnModSubdivide: document.getElementById('btn-mod-subdivide'),
+      btnModHalo: document.getElementById('btn-mod-halo'),
+      outlinerSearch: document.getElementById('outliner-search'),
+      outlinerList: document.getElementById('outliner-list'),
+      selectedName: document.getElementById('selected-name'),
+      posX: document.getElementById('pos-x'),
+      posY: document.getElementById('pos-y'),
+      posZ: document.getElementById('pos-z'),
+      rotX: document.getElementById('rot-x'),
+      rotY: document.getElementById('rot-y'),
+      rotZ: document.getElementById('rot-z'),
+      sclX: document.getElementById('scl-x'),
+      sclY: document.getElementById('scl-y'),
+      sclZ: document.getElementById('scl-z'),
+      btnDropFloor: document.getElementById('btn-drop-floor'),
+      btnResetXform: document.getElementById('btn-reset-transform'),
+      btnMirrorX: document.getElementById('btn-mirror-x'),
+      btnCenterXZ: document.getElementById('btn-center-xz'),
+      matColorInput: document.getElementById('mat-color-input'),
+      matColorHex: document.getElementById('mat-color-hex'),
+      matRoughnessInput: document.getElementById('mat-roughness-input'),
+      matRoughnessVal: document.getElementById('mat-roughness-val'),
+      matMetalnessInput: document.getElementById('mat-metalness-input'),
+      matMetalnessVal: document.getElementById('mat-metalness-val'),
+      matWireframeInput: document.getElementById('mat-wireframe-input'),
+      matOpacityInput: document.getElementById('mat-opacity-input'),
+      matOpacityVal: document.getElementById('mat-opacity-val'),
+      matEmissiveInput: document.getElementById('mat-emissive-input'),
+      matEmissiveIntensity: document.getElementById('mat-emissive-intensity'),
+      matEmissiveVal: document.getElementById('mat-emissive-val'),
+      envBgInput: document.getElementById('env-bg-input'),
+      envLightInput: document.getElementById('env-light-input'),
+      envLightVal: document.getElementById('env-light-val'),
+      envFogInput: document.getElementById('env-fog-input'),
+    };
+
+    let toastTimer = null;
+    function showToast(msg) {
+      dom.toast.textContent = msg;
+      dom.toast.classList.remove('opacity-0');
+      dom.toast.classList.add('opacity-100');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        dom.toast.classList.remove('opacity-100');
+        dom.toast.classList.add('opacity-0');
+      }, 1800);
+    }
+
+    // Initialize Three.js Scene
+    function initScene() {
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color('#18181b');
+      state.scene = scene;
+
+      const width = dom.viewport.clientWidth || window.innerWidth;
+      const height = dom.viewport.clientHeight || window.innerHeight;
+
+      const camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 1000);
+      camera.position.set(6, 5, 7);
+      state.camera = camera;
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      renderer.setSize(width, height);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      dom.viewport.appendChild(renderer.domElement);
+      state.renderer = renderer;
+
+      // Grid Helper
+      const gridHelper = new THREE.GridHelper(24, 24, 0x3f3f46, 0x27272a);
+      scene.add(gridHelper);
+      state.gridHelper = gridHelper;
+
+      // Selection Bounding Box Helper
+      const selectionBox = new THREE.BoxHelper(new THREE.Object3D(), 0xf97316);
+      selectionBox.visible = false;
+      scene.add(selectionBox);
+      state.selectionBox = selectionBox;
+
+      // Lighting
+      const hemiLight = new THREE.HemisphereLight(0xffffff, 0x333338, 1.1);
+      scene.add(hemiLight);
+      state.hemiLight = hemiLight;
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1.6);
+      dirLight.position.set(8, 12, 6);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.set(1024, 1024);
+      scene.add(dirLight);
+      state.dirLight = dirLight;
+
+      // OrbitControls
+      const orbitControls = new OrbitControls(camera, renderer.domElement);
+      orbitControls.enableDamping = true;
+      orbitControls.dampingFactor = 0.08;
+      orbitControls.target.set(0, 0.5, 0);
+      state.orbitControls = orbitControls;
+
+      // TransformControls (Three.js r170 uses getHelper())
+      const transformControls = new TransformControls(camera, renderer.domElement);
+      transformControls.addEventListener('dragging-changed', (e) => {
+        orbitControls.enabled = !e.value;
+        if (!e.value) {
+          pushHistory();
+          syncInspectorFromSelected();
+        }
+      });
+      transformControls.addEventListener('objectChange', () => {
+        syncInspectorFromSelected();
+      });
+      scene.add(transformControls.getHelper());
+      state.transformControls = transformControls;
+
+      // Resize Handler
+      window.addEventListener('resize', () => {
+        const w = dom.viewport.clientWidth;
+        const h = dom.viewport.clientHeight;
+        if (w === 0 || h === 0) return;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      });
+    }
+
+    // Geometry Factory
+    function createGeometry(type) {
+      switch (type) {
+        case 'cube': return new THREE.BoxGeometry(1.4, 1.4, 1.4);
+        case 'sphere': return new THREE.SphereGeometry(0.85, 32, 20);
+        case 'cylinder': return new THREE.CylinderGeometry(0.7, 0.7, 1.6, 32);
+        case 'cone': return new THREE.ConeGeometry(0.8, 1.7, 32);
+        case 'torus': return new THREE.TorusGeometry(0.8, 0.28, 18, 48);
+        case 'plane': return new THREE.PlaneGeometry(3, 3);
+        case 'icosahedron': return new THREE.IcosahedronGeometry(0.9, 0);
+        case 'torusknot': return new THREE.TorusKnotGeometry(0.65, 0.2, 100, 16);
+        case 'capsule': return new THREE.CapsuleGeometry(0.5, 1.0, 12, 24);
+        case 'ring': return new THREE.RingGeometry(0.45, 0.95, 32);
+        default: return new THREE.BoxGeometry(1, 1, 1);
+      }
+    }
+
+    // Add Primitive Object
+    function addPrimitive(type, recordUndo = true) {
+      if (recordUndo) pushHistory();
+      const count = (state.typeCounts[type] || 0) + 1;
+      state.typeCounts[type] = count;
+
+      const geo = createGeometry(type);
+      const mat = new THREE.MeshStandardMaterial({
+        color: '#ea580c',
+        roughness: 0.4,
+        metalness: 0.1,
+        side: type === 'plane' || type === 'ring' ? THREE.DoubleSide : THREE.FrontSide,
+      });
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.name = `${type.charAt(0).toUpperCase() + type.slice(1)}_${count}`;
+      mesh.userData = { type, baseMaterial: mat };
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+
+      if (type === 'plane' || type === 'ring') {
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.y = 0.02;
+      } else {
+        mesh.position.y = 0.8;
+      }
+
+      if (state.shadingMode === 'normals') {
+        mesh.material = state.normalMaterial;
+      } else if (state.shadingMode === 'wireframe') {
+        mat.wireframe = true;
+      }
+
+      state.scene.add(mesh);
+      state.selectableObjects.push(mesh);
+      selectObject(mesh);
+      refreshOutliner();
+      updateStats();
+      showToast(`Added ${mesh.name}`);
+      return mesh;
+    }
+
+    // Select Object
+    function selectObject(mesh) {
+      state.selectedObject = mesh;
+      if (mesh && mesh.visible) {
+        state.selectionBox.setFromObject(mesh);
+        state.selectionBox.visible = true;
+        if (state.activeTool !== 'select') {
+          state.transformControls.attach(mesh);
+          state.transformControls.setMode(state.activeTool);
+        } else {
+          state.transformControls.detach();
+        }
+      } else {
+        state.selectionBox.visible = false;
+        state.transformControls.detach();
+      }
+      refreshOutliner();
+      syncInspectorFromSelected();
+    }
+
+    // Delete Selected
+    function deleteSelected() {
+      if (!state.selectedObject) return;
+      pushHistory();
+      const obj = state.selectedObject;
+      const name = obj.name;
+      state.transformControls.detach();
+      state.scene.remove(obj);
+      state.selectableObjects = state.selectableObjects.filter((m) => m !== obj);
+      if (obj.geometry) obj.geometry.dispose();
+      if (obj.userData?.baseMaterial) obj.userData.baseMaterial.dispose();
+      state.selectedObject = null;
+      refreshOutliner();
+      syncInspectorFromSelected();
+      updateStats();
+      showToast(`Deleted ${name}`);
+    }
+
+    // Duplicate Selected
+    function duplicateSelected() {
+      if (!state.selectedObject) return;
+      pushHistory();
+      const src = state.selectedObject;
+      const type = src.userData?.type || 'cube';
+      const srcMat = src.userData?.baseMaterial || src.material;
+      const clonedMat = srcMat.clone();
+      const clone = new THREE.Mesh(src.geometry.clone(), clonedMat);
+      clone.name = `${src.name}_copy`;
+      clone.position.copy(src.position).add(new THREE.Vector3(0.8, 0, 0.8));
+      clone.rotation.copy(src.rotation);
+      clone.scale.copy(src.scale);
+      clone.castShadow = true;
+      clone.receiveShadow = true;
+      clone.userData = { type, baseMaterial: clonedMat };
+      if (state.shadingMode === 'normals') clone.material = state.normalMaterial;
+      state.scene.add(clone);
+      state.selectableObjects.push(clone);
+      selectObject(clone);
+      updateStats();
+      showToast(`Duplicated ${src.name}`);
+    }
+
+    // History (Undo / Redo)
+    function serializeScene() {
+      return state.selectableObjects.map((m) => {
+        const mat = m.userData?.baseMaterial || m.material;
+        return {
+          name: m.name,
+          type: m.userData?.type || 'cube',
+          position: m.position.toArray(),
+          rotation: [m.rotation.x, m.rotation.y, m.rotation.z],
+          scale: m.scale.toArray(),
+          material: {
+            color: '#' + mat.color.getHexString(),
+            roughness: mat.roughness,
+            metalness: mat.metalness,
+            wireframe: mat.wireframe,
+            opacity: mat.opacity,
+            emissive: '#' + mat.emissive.getHexString(),
+            emissiveIntensity: mat.emissiveIntensity,
+          },
+        };
+      });
+    }
+
+    function restoreScene(data) {
+      state.transformControls.detach();
+      state.selectableObjects.forEach((m) => {
+        state.scene.remove(m);
+        m.geometry?.dispose();
+        m.userData?.baseMaterial?.dispose();
+      });
+      state.selectableObjects = [];
+      state.selectedObject = null;
+
+      data.forEach((item) => {
+        const geo = createGeometry(item.type);
+        const mat = new THREE.MeshStandardMaterial({
+          color: item.material.color,
+          roughness: item.material.roughness ?? 0.4,
+          metalness: item.material.metalness ?? 0.1,
+          wireframe: !!item.material.wireframe,
+          opacity: item.material.opacity ?? 1,
+          transparent: (item.material.opacity ?? 1) < 1,
+          emissive: new THREE.Color(item.material.emissive || '#000000'),
+          emissiveIntensity: item.material.emissiveIntensity ?? 0,
+          side: item.type === 'plane' || item.type === 'ring' ? THREE.DoubleSide : THREE.FrontSide,
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.name = item.name;
+        mesh.position.fromArray(item.position);
+        mesh.rotation.set(item.rotation[0], item.rotation[1], item.rotation[2]);
+        mesh.scale.fromArray(item.scale);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.userData = { type: item.type, baseMaterial: mat };
+        if (state.shadingMode === 'normals') mesh.material = state.normalMaterial;
+        state.scene.add(mesh);
+        state.selectableObjects.push(mesh);
+      });
+
+      refreshOutliner();
+      syncInspectorFromSelected();
+      updateStats();
+    }
+
+    function pushHistory() {
+      state.undoStack.push(JSON.stringify(serializeScene()));
+      if (state.undoStack.length > state.maxHistory) state.undoStack.shift();
+      state.redoStack = [];
+    }
+
+    function undo() {
+      if (state.undoStack.length === 0) return showToast('Nothing to undo');
+      state.redoStack.push(JSON.stringify(serializeScene()));
+      const prev = JSON.parse(state.undoStack.pop());
+      restoreScene(prev);
+      showToast('Undo');
+    }
+
+    function redo() {
+      if (state.redoStack.length === 0) return showToast('Nothing to redo');
+      state.undoStack.push(JSON.stringify(serializeScene()));
+      const next = JSON.parse(state.redoStack.pop());
+      restoreScene(next);
+      showToast('Redo');
+    }
+
+    // UI Sync Helpers
+    function refreshOutliner() {
+      dom.outlinerList.innerHTML = '';
+      const query = (dom.outlinerSearch?.value || '').trim().toLowerCase();
+      const filtered = state.selectableObjects.filter((m) =>
+        m.name.toLowerCase().includes(query)
+      );
+      if (filtered.length === 0) {
+        dom.outlinerList.innerHTML = '<div class="text-[11px] text-blender-muted italic px-2 py-1">No matching objects</div>';
+        return;
+      }
+      filtered.forEach((mesh) => {
+        const isSelected = mesh === state.selectedObject;
+        const row = document.createElement('div');
+        row.className = `w-full px-2 py-1.5 rounded-lg text-xs flex items-center justify-between gap-1.5 transition ${
+          isSelected
+            ? 'bg-blender-accent text-white font-medium'
+            : 'bg-[#16161a] hover:bg-blender-hover text-blender-text'
+        }`;
+
+        const nameBtn = document.createElement('button');
+        nameBtn.type = 'button';
+        nameBtn.className = 'flex-1 text-left flex items-center justify-between min-w-0 cursor-pointer';
+        nameBtn.innerHTML = `<span class="truncate ${mesh.visible ? '' : 'opacity-40 line-through'}">${mesh.name}</span><span class="text-[10px] opacity-70 uppercase ml-1">${mesh.userData?.type || 'mesh'}</span>`;
+        nameBtn.addEventListener('click', () => selectObject(mesh));
+
+        const visBtn = document.createElement('button');
+        visBtn.type = 'button';
+        visBtn.title = mesh.visible ? 'Hide Object' : 'Show Object';
+        visBtn.className = 'px-1.5 py-0.5 rounded text-[10px] opacity-80 hover:opacity-100 cursor-pointer';
+        visBtn.textContent = mesh.visible ? '👁' : '🚫';
+        visBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          mesh.visible = !mesh.visible;
+          if (!mesh.visible && state.selectedObject === mesh) {
+            state.transformControls.detach();
+            state.selectionBox.visible = false;
+          } else if (mesh.visible && state.selectedObject === mesh) {
+            selectObject(mesh);
+          }
+          refreshOutliner();
+        });
+
+        row.appendChild(nameBtn);
+        row.appendChild(visBtn);
+        dom.outlinerList.appendChild(row);
+      });
+    }
+
+    function syncInspectorFromSelected() {
+      const m = state.selectedObject;
+      if (!m) {
+        dom.selectedName.textContent = 'None';
+        return;
+      }
+      dom.selectedName.textContent = m.name;
+      dom.posX.value = m.position.x.toFixed(2);
+      dom.posY.value = m.position.y.toFixed(2);
+      dom.posZ.value = m.position.z.toFixed(2);
+      dom.rotX.value = THREE.MathUtils.radToDeg(m.rotation.x).toFixed(0);
+      dom.rotY.value = THREE.MathUtils.radToDeg(m.rotation.y).toFixed(0);
+      dom.rotZ.value = THREE.MathUtils.radToDeg(m.rotation.z).toFixed(0);
+      dom.sclX.value = m.scale.x.toFixed(2);
+      dom.sclY.value = m.scale.y.toFixed(2);
+      dom.sclZ.value = m.scale.z.toFixed(2);
+
+      const mat = m.userData?.baseMaterial || m.material;
+      if (mat && mat.color) {
+        const hex = '#' + mat.color.getHexString().toUpperCase();
+        dom.matColorInput.value = hex.toLowerCase();
+        dom.matColorHex.textContent = hex;
+        dom.matRoughnessInput.value = mat.roughness;
+        dom.matRoughnessVal.textContent = Number(mat.roughness).toFixed(2);
+        dom.matMetalnessInput.value = mat.metalness;
+        dom.matMetalnessVal.textContent = Number(mat.metalness).toFixed(2);
+        dom.matWireframeInput.checked = !!mat.wireframe;
+        dom.matOpacityInput.value = mat.opacity;
+        dom.matOpacityVal.textContent = Number(mat.opacity).toFixed(2);
+        dom.matEmissiveInput.value = '#' + mat.emissive.getHexString();
+        dom.matEmissiveIntensity.value = mat.emissiveIntensity;
+        dom.matEmissiveVal.textContent = Number(mat.emissiveIntensity).toFixed(2);
+      }
+    }
+
+    function updateStats() {
+      let verts = 0;
+      let tris = 0;
+      state.selectableObjects.forEach((m) => {
+        const geo = m.geometry;
+        if (!geo) return;
+        const posAttr = geo.attributes.position;
+        if (posAttr) verts += posAttr.count;
+        if (geo.index) {
+          tris += Math.floor(geo.index.count / 3);
+        } else if (posAttr) {
+          tris += Math.floor(posAttr.count / 3);
+        }
+      });
+      dom.statusStats.textContent = `Verts: ${verts} | Tris: ${tris} | Objects: ${state.selectableObjects.length}`;
+    }
+
+    // Bind UI & Scene Events
+    function bindEvents() {
+      // Add Menu Dropdown
+      dom.btnAddMenu.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dom.addMenuDropdown.classList.toggle('hidden');
+      });
+      dom.addMenuDropdown.addEventListener('click', (e) => {
+        e.stopPropagation();
+      });
+      document.addEventListener('click', (e) => {
+        if (!dom.addMenuDropdown.contains(e.target) && e.target !== dom.btnAddMenu) {
+          dom.addMenuDropdown.classList.add('hidden');
+        }
+      });
+
+      dom.addPrimBtns.forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const primType = btn.dataset.add;
+          dom.addMenuDropdown.classList.add('hidden');
+          addPrimitive(primType);
+        });
+      });
+
+      dom.quickAddBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          addPrimitive(btn.dataset.quickAdd);
+        });
+      });
+
+      // Outliner Search
+      dom.outlinerSearch.addEventListener('input', () => {
+        refreshOutliner();
+      });
+
+      // History, Duplicate, Delete, Focus
+      dom.btnUndo.addEventListener('click', undo);
+      dom.btnRedo.addEventListener('click', redo);
+      dom.btnDuplicate.addEventListener('click', duplicateSelected);
+      dom.btnDelete.addEventListener('click', deleteSelected);
+
+      dom.btnFocus.addEventListener('click', () => {
+        const m = state.selectedObject;
+        if (!m) return showToast('Select an object first');
+        const box = new THREE.Box3().setFromObject(m);
+        const center = box.getCenter(new THREE.Vector3());
+        const size = box.getSize(new THREE.Vector3());
+        const maxDim = Math.max(size.x, size.y, size.z, 1.5);
+        state.orbitControls.target.copy(center);
+        state.camera.position.copy(center).add(new THREE.Vector3(maxDim * 2.2, maxDim * 1.6, maxDim * 2.2));
+        state.orbitControls.update();
+        showToast(`Focused ${m.name}`);
+      });
+
+      // Save / Load / Reset Scene
+      const STORAGE_KEY = 'webblend_scene_v1';
+      dom.btnSave.addEventListener('click', () => {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeScene()));
+          showToast('Scene saved to browser');
+        } catch (err) {
+          showToast('Save failed');
+        }
+      });
+
+      dom.btnLoad.addEventListener('click', () => {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return showToast('No saved scene found');
+          pushHistory();
+          restoreScene(JSON.parse(raw));
+          showToast('Scene loaded');
+        } catch (err) {
+          showToast('Load failed');
+        }
+      });
+
+      dom.btnStarter.addEventListener('click', () => {
+        pushHistory();
+        loadStarterScene();
+        showToast('Reset to starter scene');
+      });
+
+      // Export .glb
+      const gltfExporter = new GLTFExporter();
+      dom.btnExportGlb.addEventListener('click', () => {
+        const exportGroup = new THREE.Group();
+        state.selectableObjects.forEach((m) => {
+          if (!m.visible) return;
+          const baseMat = (m.userData?.baseMaterial || m.material).clone();
+          const clone = new THREE.Mesh(m.geometry.clone(), baseMat);
+          clone.name = m.name;
+          clone.position.copy(m.position);
+          clone.rotation.copy(m.rotation);
+          clone.scale.copy(m.scale);
+          exportGroup.add(clone);
+        });
+        gltfExporter.parse(
+          exportGroup,
+          (result) => {
+            const blob = new Blob([result], { type: 'model/gltf-binary' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'webblend_scene.glb';
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Exported webblend_scene.glb');
+          },
+          () => showToast('GLB export error'),
+          { binary: true }
+        );
+      });
+
+      // Render Viewport Screenshot (.png)
+      dom.btnRenderPng.addEventListener('click', () => {
+        const wasAttached = state.transformControls.object;
+        const wasBoxVisible = state.selectionBox.visible;
+        state.transformControls.detach();
+        state.selectionBox.visible = false;
+        state.renderer.render(state.scene, state.camera);
+        const dataUrl = state.renderer.domElement.toDataURL('image/png');
+        if (wasAttached) state.transformControls.attach(wasAttached);
+        state.selectionBox.visible = wasBoxVisible;
+        state.renderer.render(state.scene, state.camera);
+
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = 'webblend_render.png';
+        a.click();
+        showToast('Saved webblend_render.png');
+      });
+
+      dom.btnToggleInspector.addEventListener('click', () => {
+        dom.inspectorPanel.classList.toggle('translate-x-full');
+      });
+
+      // Transform Tool Buttons (SEL / MOV / ROT / SCL)
+      dom.toolBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tool = btn.dataset.tool;
+          state.activeTool = tool;
+          dom.toolBtns.forEach((b) => {
+            const active = b.dataset.tool === tool;
+            b.className = active
+              ? 'tool-btn w-9 h-9 rounded-lg flex items-center justify-center text-[10px] font-bold bg-blender-accent text-white shadow transition cursor-pointer'
+              : 'tool-btn w-9 h-9 rounded-lg flex items-center justify-center text-[10px] font-bold border border-transparent hover:bg-blender-hover text-blender-muted hover:text-white transition cursor-pointer';
+          });
+          if (state.selectedObject && state.selectedObject.visible) {
+            if (tool === 'select') {
+              state.transformControls.detach();
+            } else {
+              state.transformControls.attach(state.selectedObject);
+              state.transformControls.setMode(tool);
+            }
+          }
+          showToast(`Tool: ${btn.textContent}`);
+        });
+      });
+
+      // Space / Snap / Grid / Spin toggles
+      dom.btnSpace.addEventListener('click', () => {
+        const next = state.transformControls.space === 'world' ? 'local' : 'world';
+        state.transformControls.setSpace(next);
+        dom.btnSpace.textContent = next === 'world' ? 'WRLD' : 'LOCL';
+        showToast(`Space: ${next.toUpperCase()}`);
+      });
+
+      dom.btnSnap.addEventListener('click', () => {
+        state.snapEnabled = !state.snapEnabled;
+        state.transformControls.setTranslationSnap(state.snapEnabled ? 0.5 : null);
+        state.transformControls.setRotationSnap(state.snapEnabled ? THREE.MathUtils.degToRad(15) : null);
+        state.transformControls.setScaleSnap(state.snapEnabled ? 0.1 : null);
+        dom.btnSnap.classList.toggle('text-orange-300', state.snapEnabled);
+        showToast(`Snap: ${state.snapEnabled ? 'ON' : 'OFF'}`);
+      });
+
+      dom.btnGrid.addEventListener('click', () => {
+        state.gridVisible = !state.gridVisible;
+        state.gridHelper.visible = state.gridVisible;
+        dom.btnGrid.classList.toggle('text-orange-300', state.gridVisible);
+      });
+
+      dom.btnSpin.addEventListener('click', () => {
+        state.autoSpin = !state.autoSpin;
+        dom.btnSpin.classList.toggle('text-orange-300', state.autoSpin);
+        showToast(`Turntable: ${state.autoSpin ? 'ON' : 'OFF'}`);
+      });
+
+      // Shading Mode Switcher
+      dom.shadingBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.shadingMode = btn.dataset.shading;
+          dom.shadingBtns.forEach((b) => {
+            b.className = 'shading-btn px-2 py-1 rounded-lg text-[11px] font-medium text-blender-muted hover:text-white transition cursor-pointer';
+          });
+          btn.className = 'shading-btn px-2 py-1 rounded-lg text-[11px] font-medium bg-blender-accent text-white transition cursor-pointer';
+          state.selectableObjects.forEach((m) => {
+            const baseMat = m.userData?.baseMaterial;
+            if (state.shadingMode === 'normals') {
+              m.material = state.normalMaterial;
+            } else {
+              m.material = baseMat;
+              baseMat.wireframe = state.shadingMode === 'wireframe';
+            }
+          });
+        });
+      });
+
+      // Camera Views
+      const cameraViews = {
+        front: [0, 2, 10],
+        right: [10, 2, 0],
+        top: [0, 12, 0.01],
+        iso: [6, 5, 7],
+      };
+      dom.viewBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const pos = cameraViews[btn.dataset.view];
+          if (!pos) return;
+          state.camera.position.set(pos[0], pos[1], pos[2]);
+          state.orbitControls.target.set(0, 0.5, 0);
+          state.orbitControls.update();
+          showToast(`View: ${btn.textContent}`);
+        });
+      });
+
+      // Transform Numeric Inputs
+      const applyTransformInputs = () => {
+        const m = state.selectedObject;
+        if (!m) return;
+        m.position.set(parseFloat(dom.posX.value) || 0, parseFloat(dom.posY.value) || 0, parseFloat(dom.posZ.value) || 0);
+        m.rotation.set(
+          THREE.MathUtils.degToRad(parseFloat(dom.rotX.value) || 0),
+          THREE.MathUtils.degToRad(parseFloat(dom.rotY.value) || 0),
+          THREE.MathUtils.degToRad(parseFloat(dom.rotZ.value) || 0)
+        );
+        m.scale.set(
+          Math.max(0.05, parseFloat(dom.sclX.value) || 1),
+          Math.max(0.05, parseFloat(dom.sclY.value) || 1),
+          Math.max(0.05, parseFloat(dom.sclZ.value) || 1)
+        );
+      };
+      [dom.posX, dom.posY, dom.posZ, dom.rotX, dom.rotY, dom.rotZ, dom.sclX, dom.sclY, dom.sclZ].forEach((inp) => {
+        inp.addEventListener('input', applyTransformInputs);
+      });
+
+      // Quick Transform Actions
+      dom.btnDropFloor.addEventListener('click', () => {
+        const m = state.selectedObject;
+        if (!m) return;
+        pushHistory();
+        const box = new THREE.Box3().setFromObject(m);
+        m.position.y -= box.min.y;
+        syncInspectorFromSelected();
+        showToast('Dropped to floor');
+      });
+      dom.btnResetXform.addEventListener('click', () => {
+        const m = state.selectedObject;
+        if (!m) return;
+        pushHistory();
+        m.position.set(0, 0.8, 0);
+        m.rotation.set(0, 0, 0);
+        m.scale.set(1, 1, 1);
+        syncInspectorFromSelected();
+        showToast('Reset Transform');
+      });
+      dom.btnMirrorX.addEventListener('click', () => {
+        const m = state.selectedObject;
+        if (!m) return;
+        pushHistory();
+        m.position.x = -m.position.x;
+        m.scale.x = -m.scale.x;
+        syncInspectorFromSelected();
+        showToast('Mirrored X');
+      });
+      dom.btnCenterXZ.addEventListener('click', () => {
+        const m = state.selectedObject;
+        if (!m) return;
+        pushHistory();
+        m.position.x = 0;
+        m.position.z = 0;
+        syncInspectorFromSelected();
+        showToast('Centered XZ');
+      });
+
+      // Blender-Style Modifiers
+      dom.btnModArray.addEventListener('click', () => {
+        const src = state.selectedObject;
+        if (!src) return showToast('Select an object first');
+        pushHistory();
+        for (let i = 1; i <= 2; i++) {
+          const mat = (src.userData?.baseMaterial || src.material).clone();
+          const clone = new THREE.Mesh(src.geometry.clone(), mat);
+          clone.name = `${src.name}_arr_${i}`;
+          clone.position.set(src.position.x + i * 2.0, src.position.y, src.position.z);
+          clone.rotation.copy(src.rotation);
+          clone.scale.copy(src.scale);
+          clone.castShadow = true;
+          clone.receiveShadow = true;
+          clone.userData = { type: src.userData?.type || 'cube', baseMaterial: mat };
+          if (state.shadingMode === 'normals') clone.material = state.normalMaterial;
+          state.scene.add(clone);
+          state.selectableObjects.push(clone);
+        }
+        refreshOutliner();
+        updateStats();
+        showToast('Created Array x3');
+      });
+
+      dom.btnModCircle.addEventListener('click', () => {
+        const src = state.selectedObject;
+        if (!src) return showToast('Select an object first');
+        pushHistory();
+        const radius = 3.2;
+        for (let i = 0; i < 6; i++) {
+          const angle = (i / 6) * Math.PI * 2;
+          const mat = (src.userData?.baseMaterial || src.material).clone();
+          const clone = new THREE.Mesh(src.geometry.clone(), mat);
+          clone.name = `${src.name}_ring_${i + 1}`;
+          clone.position.set(
+            src.position.x + Math.cos(angle) * radius,
+            src.position.y,
+            src.position.z + Math.sin(angle) * radius
+          );
+          clone.rotation.copy(src.rotation);
+          clone.rotation.y = -angle;
+          clone.scale.copy(src.scale);
+          clone.castShadow = true;
+          clone.receiveShadow = true;
+          clone.userData = { type: src.userData?.type || 'cube', baseMaterial: mat };
+          if (state.shadingMode === 'normals') clone.material = state.normalMaterial;
+          state.scene.add(clone);
+          state.selectableObjects.push(clone);
+        }
+        refreshOutliner();
+        updateStats();
+        showToast('Created Circle Array x6');
+      });
+
+      dom.btnModSubdivide.addEventListener('click', () => {
+        const m = state.selectedObject;
+        if (!m) return showToast('Select an object first');
+        pushHistory();
+        const type = m.userData?.type || 'sphere';
+        let nextGeo = m.geometry;
+        if (type === 'icosahedron') {
+          const detail = Math.min(4, (m.geometry.parameters?.detail || 0) + 1);
+          nextGeo = new THREE.IcosahedronGeometry(0.9, detail);
+        } else if (type === 'sphere') {
+          const segs = Math.min(96, (m.geometry.parameters?.widthSegments || 32) + 16);
+          nextGeo = new THREE.SphereGeometry(0.85, segs, Math.floor(segs * 0.66));
+        } else if (type === 'torusknot') {
+          const tubSegs = Math.min(240, (m.geometry.parameters?.tubularSegments || 100) + 50);
+          nextGeo = new THREE.TorusKnotGeometry(0.65, 0.2, tubSegs, 24);
+        } else {
+          m.scale.multiplyScalar(1.12);
+          syncInspectorFromSelected();
+          updateStats();
+          showToast('Scaled & refined object');
+          return;
+        }
+        m.geometry?.dispose();
+        m.geometry = nextGeo;
+        updateStats();
+        showToast('Subdivided mesh');
+      });
+
+      dom.btnModHalo.addEventListener('click', () => {
+        const m = state.selectedObject;
+        if (!m) return showToast('Select an object first');
+        pushHistory();
+        const ringMat = new THREE.MeshStandardMaterial({
+          color: '#38bdf8',
+          roughness: 0.25,
+          metalness: 0.6,
+        });
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.08, 16, 64), ringMat);
+        ring.name = `${m.name}_Halo`;
+        ring.position.copy(m.position);
+        ring.rotation.x = Math.PI / 2.4;
+        ring.castShadow = true;
+        ring.userData = { type: 'torus', baseMaterial: ringMat };
+        if (state.shadingMode === 'normals') ring.material = state.normalMaterial;
+        state.scene.add(ring);
+        state.selectableObjects.push(ring);
+        selectObject(ring);
+        updateStats();
+        showToast('Added Halo Ring');
+      });
+
+      // Material Color & Property Inputs
+      dom.matColorInput.addEventListener('input', (e) => {
+        const m = state.selectedObject;
+        if (!m) return;
+        const hex = e.target.value;
+        (m.userData?.baseMaterial || m.material).color.set(hex);
+        dom.matColorHex.textContent = hex.toUpperCase();
+      });
+
+      dom.matRoughnessInput.addEventListener('input', (e) => {
+        const m = state.selectedObject;
+        if (!m) return;
+        const val = parseFloat(e.target.value);
+        (m.userData?.baseMaterial || m.material).roughness = val;
+        dom.matRoughnessVal.textContent = val.toFixed(2);
+      });
+      dom.matMetalnessInput.addEventListener('input', (e) => {
+        const m = state.selectedObject;
+        if (!m) return;
+        const val = parseFloat(e.target.value);
+        (m.userData?.baseMaterial || m.material).metalness = val;
+        dom.matMetalnessVal.textContent = val.toFixed(2);
+      });
+      dom.matWireframeInput.addEventListener('change', (e) => {
+        const m = state.selectedObject;
+        if (!m) return;
+        (m.userData?.baseMaterial || m.material).wireframe = e.target.checked;
+      });
+      dom.matOpacityInput.addEventListener('input', (e) => {
+        const m = state.selectedObject;
+        if (!m) return;
+        const val = parseFloat(e.target.value);
+        const mat = m.userData?.baseMaterial || m.material;
+        mat.opacity = val;
+        mat.transparent = val < 1;
+        dom.matOpacityVal.textContent = val.toFixed(2);
+      });
+      dom.matEmissiveInput.addEventListener('input', (e) => {
+        const m = state.selectedObject;
+        if (!m) return;
+        (m.userData?.baseMaterial || m.material).emissive.set(e.target.value);
+      });
+      dom.matEmissiveIntensity.addEventListener('input', (e) => {
+        const m = state.selectedObject;
+        if (!m) return;
+        const val = parseFloat(e.target.value);
+        (m.userData?.baseMaterial || m.material).emissiveIntensity = val;
+        dom.matEmissiveVal.textContent = val.toFixed(2);
+      });
+
+      // Material Presets
+      const presets = {
+        plastic: { color: '#ea580c', roughness: 0.35, metalness: 0.0, opacity: 1, emissive: '#000000', glow: 0 },
+        chrome: { color: '#e4e4e7', roughness: 0.05, metalness: 1.0, opacity: 1, emissive: '#000000', glow: 0 },
+        gold: { color: '#f59e0b', roughness: 0.18, metalness: 1.0, opacity: 1, emissive: '#000000', glow: 0 },
+        glass: { color: '#bae6fd', roughness: 0.05, metalness: 0.1, opacity: 0.35, emissive: '#000000', glow: 0 },
+        matte: { color: '#9ca3af', roughness: 0.95, metalness: 0.0, opacity: 1, emissive: '#000000', glow: 0 },
+        neon: { color: '#22d3ee', roughness: 0.2, metalness: 0.1, opacity: 1, emissive: '#06b6d4', glow: 2.0 },
+      };
+      dom.presetBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const m = state.selectedObject;
+          const p = presets[btn.dataset.preset];
+          if (!m || !p) return;
+          pushHistory();
+          const mat = m.userData?.baseMaterial || m.material;
+          mat.color.set(p.color);
+          mat.roughness = p.roughness;
+          mat.metalness = p.metalness;
+          mat.opacity = p.opacity;
+          mat.transparent = p.opacity < 1;
+          mat.emissive.set(p.emissive);
+          mat.emissiveIntensity = p.glow;
+          syncInspectorFromSelected();
+          showToast(`Preset: ${btn.textContent}`);
+        });
+      });
+
+      // World & Lighting Controls
+      dom.envBgInput.addEventListener('input', (e) => {
+        state.scene.background = new THREE.Color(e.target.value);
+        if (state.scene.fog) state.scene.fog.color.set(e.target.value);
+      });
+      dom.envLightInput.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        state.dirLight.intensity = val;
+        dom.envLightVal.textContent = val.toFixed(2);
+      });
+      dom.envFogInput.addEventListener('change', (e) => {
+        state.scene.fog = e.target.checked
+          ? new THREE.FogExp2(dom.envBgInput.value, 0.055)
+          : null;
+      });
+      const envThemes = {
+        dark: { bg: '#18181b', light: 1.6, hemi: 1.1 },
+        day: { bg: '#87ceeb', light: 2.2, hemi: 1.5 },
+        cyber: { bg: '#0b0618', light: 1.4, hemi: 0.7 },
+        white: { bg: '#f4f4f5', light: 1.8, hemi: 1.6 },
+      };
+      dom.envBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const t = envThemes[btn.dataset.env];
+          if (!t) return;
+          state.scene.background = new THREE.Color(t.bg);
+          dom.envBgInput.value = t.bg;
+          state.dirLight.intensity = t.light;
+          dom.envLightInput.value = t.light;
+          dom.envLightVal.textContent = t.light.toFixed(2);
+          state.hemiLight.intensity = t.hemi;
+          if (state.scene.fog) state.scene.fog.color.set(t.bg);
+          showToast(`Theme: ${btn.textContent}`);
+        });
+      });
+
+      // Raycasting Selection in Viewport
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      dom.viewport.addEventListener('pointerdown', (e) => {
+        state.pointerDownPos.set(e.clientX, e.clientY);
+      });
+      dom.viewport.addEventListener('pointerup', (e) => {
+        if (state.pointerDownPos.distanceTo(new THREE.Vector2(e.clientX, e.clientY)) > 5) return;
+        const rect = state.renderer.domElement.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointer, state.camera);
+        const hits = raycaster.intersectObjects(state.selectableObjects, false);
+        if (hits.length > 0) {
+          selectObject(hits[0].object);
+        } else {
+          selectObject(null);
+        }
+      });
+
+      // Keyboard Shortcuts
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT') return;
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+          e.preventDefault();
+          if (e.shiftKey) redo();
+          else undo();
+          return;
+        }
+        if (e.shiftKey && e.key.toLowerCase() === 'd') {
+          e.preventDefault();
+          duplicateSelected();
+          return;
+        }
+        switch (e.key.toLowerCase()) {
+          case 'q': document.querySelector('[data-tool="select"]').click(); break;
+          case 'w': document.querySelector('[data-tool="translate"]').click(); break;
+          case 'e': document.querySelector('[data-tool="rotate"]').click(); break;
+          case 'r': document.querySelector('[data-tool="scale"]').click(); break;
+          case 'f': dom.btnFocus.click(); break;
+          case 'delete':
+          case 'backspace':
+            deleteSelected();
+            break;
+        }
+      });
+    }
+
+    // Starter Scene
+    function loadStarterScene() {
+      restoreScene([]);
+      const torus = addPrimitive('torusknot', false);
+      torus.position.set(0, 1.35, 0);
+      torus.userData.baseMaterial.color.set('#ea580c');
+      torus.userData.baseMaterial.roughness = 0.25;
+      torus.userData.baseMaterial.metalness = 0.35;
+
+      const floor = addPrimitive('plane', false);
+      floor.name = 'Floor_Plane';
+      floor.scale.set(3.5, 3.5, 1);
+      floor.userData.baseMaterial.color.set('#27272a');
+      floor.userData.baseMaterial.roughness = 0.85;
+      floor.userData.baseMaterial.metalness = 0.05;
+
+      selectObject(torus);
+    }
+
+    // Animation Loop
+    function animate() {
+      requestAnimationFrame(animate);
+      if (state.autoSpin && state.selectedObject) {
+        state.selectedObject.rotation.y += 0.01;
+      }
+      if (state.selectionBox && state.selectionBox.visible && state.selectedObject) {
+        state.selectionBox.update();
+      }
+      state.orbitControls.update();
+      state.renderer.render(state.scene, state.camera);
+
+      // FPS Counter
+      state.fpsFrames++;
+      const now = performance.now();
+      if (now - state.fpsLastTime >= 500) {
+        const fps = Math.round((state.fpsFrames * 1000) / (now - state.fpsLastTime));
+        dom.statusFps.textContent = `${fps} FPS`;
+        state.fpsFrames = 0;
+        state.fpsLastTime = now;
+      }
+    }
+
+    // Boot
+    window.addEventListener('DOMContentLoaded', () => {
+      initScene();
+      bindEvents();
+      loadStarterScene();
+      animate();
+    });
+  </script>
+</body>
+</html>
